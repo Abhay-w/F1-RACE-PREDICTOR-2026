@@ -31,3 +31,6 @@ jobs:
 
       - name: Run modelling tests
         run: pytest -v test_modeling.py
+
+      - name: Run Jolpica data tests
+        run: pytest -v test_jolpica_data.py
