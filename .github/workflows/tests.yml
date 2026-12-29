@@ -1,39 +1,40 @@
 name: F1 Project Tests
 
 on:
-push:
-branches:
-- upgrade-v2
-pull_request:
-branches:
-- upgrade-v2
+  push:
+    branches:
+      - upgrade-v2
+
+  pull_request:
+    branches:
+      - upgrade-v2
 
 jobs:
-test:
-runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Set up Python
-    uses: actions/setup-python@v5
-    with:
-      python-version: "3.11"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-  - name: Install dependencies
-    run: |
-      python -m pip install --upgrade pip
-      pip install pandas numpy scikit-learn joblib pytest requests
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy scikit-learn joblib pytest requests
 
-  - name: Run evaluation tests
-    run: pytest -v test_evaluation.py
+      - name: Run evaluation tests
+        run: pytest -v test_evaluation.py
 
-  - name: Run modelling tests
-    run: pytest -v test_modeling.py
+      - name: Run modelling tests
+        run: pytest -v test_modeling.py
 
-  - name: Run Jolpica data tests
-    run: pytest -v test_jolpica_data.py
+      - name: Run Jolpica data tests
+        run: pytest -v test_jolpica_data.py
 
-  - name: Run historical data quality tests
-    run: pytest -v test_data_quality.py
+      - name: Run historical data quality tests
+        run: pytest -v test_data_quality.py
