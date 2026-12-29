@@ -1,0 +1,49 @@
+name: Jolpica Live API Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas requests
+
+      - name: Verify live Jolpica API
+        run: |
+          python - <<'PY'
+          from jolpica_data import (
+              fetch_schedule,
+              fetch_results,
+              fetch_qualifying,
+          )
+
+          year = 2025
+          round_no = 1
+
+          schedule = fetch_schedule(year)
+          results = fetch_results(year, round_no)
+          qualifying = fetch_qualifying(year, round_no)
+
+          print("SCHEDULE ROWS:", len(schedule))
+          print("RESULT ROWS:", len(results))
+          print("QUALIFYING ROWS:", len(qualifying))
+
+          assert not schedule.empty
+          assert not results.empty
+          assert not qualifying.empty
+
+          print("SUCCESS: LIVE JOLPICA DATA VERIFIED")
+          PY
