@@ -498,4 +498,3 @@ def fetch_race_training_data(
     ).reset_index(drop=True)
 
     return data
-```
