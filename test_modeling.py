@@ -81,7 +81,6 @@ def test_form_model_uses_fair_baseline():
 
 def test_future_seasons_are_not_used_for_training():
     frame = make_dataset()
-
     result = walk_forward_validation(frame, "grid")
 
     for item in result["season_results"]:
