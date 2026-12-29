@@ -7,6 +7,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
 CACHE_DIR = Path(__file__).resolve().parent / "data_cache"
 
@@ -29,6 +30,7 @@ SCHEDULE_COLS = [
 ]
 
 _session = None
+
 
 # --------------------------------------------------
 # HTTP SESSION AND API
@@ -56,6 +58,7 @@ def _get_session():
 
     return _session
 
+
 def get_json(path, params=None):
     time.sleep(SLEEP_SECONDS)
 
@@ -70,9 +73,12 @@ def get_json(path, params=None):
     payload = response.json()
 
     if "MRData" not in payload:
-        raise ValueError("Invalid Jolpica API response: MRData missing.")
+        raise ValueError(
+            "Invalid Jolpica API response: MRData missing."
+        )
 
     return payload["MRData"]
+
 
 # --------------------------------------------------
 # PAGINATION
@@ -102,6 +108,7 @@ def _paginate(path):
 
     return races
 
+
 # --------------------------------------------------
 # PARSING HELPERS
 # --------------------------------------------------
@@ -111,6 +118,7 @@ def _int(value):
         return int(value)
     except (TypeError, ValueError):
         return None
+
 
 def _driver_fields(item):
     driver = item.get("Driver", {})
@@ -129,6 +137,7 @@ def _driver_fields(item):
     team = constructors.get("name", "")
 
     return code, name, team
+
 
 # --------------------------------------------------
 # RACE RESULTS
@@ -158,6 +167,7 @@ def _parse_results(season, races):
 
     return pd.DataFrame(rows, columns=RESULT_COLS)
 
+
 # --------------------------------------------------
 # QUALIFYING RESULTS
 # --------------------------------------------------
@@ -179,6 +189,7 @@ def _parse_quali(season, races):
             })
 
     return pd.DataFrame(rows, columns=QUALI_COLS)
+
 
 # --------------------------------------------------
 # DATA VALIDATION
@@ -240,6 +251,7 @@ def _validate_race_data(df, required_columns, dataset_name):
 
     return data.reset_index(drop=True)
 
+
 # --------------------------------------------------
 # CACHE MANAGEMENT
 # --------------------------------------------------
@@ -258,23 +270,74 @@ def _is_fresh(path, season):
 
     return 0 <= age_seconds < CURRENT_SEASON_TTL
 
+
 def _cached(name, season, fetch, columns, refresh=False):
     path = CACHE_DIR / f"{name}_{season}.csv"
 
+    # Check existing cache.
     if not refresh and _is_fresh(path, season):
         try:
-            return pd.read_csv(path)
-        except (OSError, ValueError, pd.errors.ParserError):
+            cached_df = pd.read_csv(path)
+
+            missing = [
+                col for col in columns
+                if col not in cached_df.columns
+            ]
+
+            if missing:
+                raise ValueError(
+                    f"Cache missing required columns: {missing}"
+                )
+
+            if name in ("results", "qualifying"):
+                cached_df = _validate_race_data(
+                    cached_df,
+                    columns,
+                    f"{season} cached {name}",
+                )
+
             print(
-                f"[jolpica_data] Invalid cache: {path.name}. "
-                "Downloading again."
+                f"[jolpica_data] Using validated cache: "
+                f"{path.name}"
             )
 
+            return cached_df
+
+        except (
+            OSError,
+            ValueError,
+            pd.errors.ParserError,
+            pd.errors.EmptyDataError,
+        ) as exc:
+            print(
+                f"[jolpica_data] Invalid cache: {path.name}. "
+                f"Reason: {exc}. Downloading again."
+            )
+
+    # Download fresh data.
     df = fetch()
 
     if df.empty:
         return pd.DataFrame(columns=columns)
 
+    missing = [
+        col for col in columns
+        if col not in df.columns
+    ]
+
+    if missing:
+        raise ValueError(
+            f"Downloaded {name} data missing columns: {missing}"
+        )
+
+    if name in ("results", "qualifying"):
+        df = _validate_race_data(
+            df,
+            columns,
+            f"{season} downloaded {name}",
+        )
+
+    # Save validated data safely.
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     temporary_path = path.with_suffix(".tmp")
@@ -286,7 +349,12 @@ def _cached(name, season, fetch, columns, refresh=False):
         if temporary_path.exists():
             temporary_path.unlink()
 
+    print(
+        f"[jolpica_data] Saved validated cache: {path.name}"
+    )
+
     return df
+
 
 # --------------------------------------------------
 # SEASON DATA
@@ -314,6 +382,7 @@ def season_results(season, refresh=False):
         refresh,
     )
 
+
 def season_qualifying(season, refresh=False):
     def fetch():
         races = _paginate(
@@ -335,6 +404,7 @@ def season_qualifying(season, refresh=False):
         QUALI_COLS,
         refresh,
     )
+
 
 # --------------------------------------------------
 # RACE SCHEDULE
@@ -379,6 +449,7 @@ def fetch_schedule(year, refresh=False):
         "Round"
     ).reset_index(drop=True)
 
+
 # --------------------------------------------------
 # SINGLE RACE RETRIEVAL
 # --------------------------------------------------
@@ -390,12 +461,14 @@ def fetch_qualifying(year, round_no):
         data["Round"] == round_no
     ].reset_index(drop=True)
 
+
 def fetch_results(year, round_no):
     data = season_results(year)
 
     return data[
         data["Round"] == round_no
     ].reset_index(drop=True)
+
 
 # --------------------------------------------------
 # TRAINING DATA
