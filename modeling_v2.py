@@ -1,4 +1,3 @@
-
 import json
 import warnings
 from pathlib import Path
@@ -30,7 +29,6 @@ from jolpica_data import fetch_race_training_data
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "v2_results"
-OUTPUT_DIR.mkdir(exist_ok=True)
 
 START_YEAR = 2018
 FINAL_TRAIN_THROUGH = 2025
@@ -69,7 +67,6 @@ def make_candidates():
             max_depth=2,
             random_state=RANDOM_STATE,
         ),
-
         "Random Forest": RandomForestRegressor(
             n_estimators=250,
             max_depth=8,
@@ -77,7 +74,6 @@ def make_candidates():
             random_state=RANDOM_STATE,
             n_jobs=-1,
         ),
-
         "Extra Trees": ExtraTreesRegressor(
             n_estimators=250,
             max_depth=8,
@@ -85,7 +81,6 @@ def make_candidates():
             random_state=RANDOM_STATE,
             n_jobs=-1,
         ),
-
         "Hist Gradient Boosting": HistGradientBoostingRegressor(
             max_iter=150,
             learning_rate=0.05,
@@ -101,6 +96,11 @@ def make_pipeline(estimator):
         ("imputer", SimpleImputer(strategy="median")),
         ("model", estimator),
     ])
+
+
+def clone_estimator(estimator):
+    """Create a fresh estimator with the same hyperparameters."""
+    return estimator.__class__(**estimator.get_params())
 
 
 # ============================================================
@@ -124,20 +124,11 @@ def load_v2_frame(refresh=False):
 
     frame = add_form_features_v2(raw)
 
-    frame[TARGET] = pd.to_numeric(
-        frame[TARGET],
-        errors="coerce",
-    )
-
-    frame["Season"] = pd.to_numeric(
-        frame["Season"],
-        errors="coerce",
-    )
-
-    frame["Round"] = pd.to_numeric(
-        frame["Round"],
-        errors="coerce",
-    )
+    for column in ["Season", "Round", TARGET]:
+        frame[column] = pd.to_numeric(
+            frame[column],
+            errors="coerce",
+        )
 
     frame = frame.dropna(
         subset=["Season", "Round", TARGET]
@@ -185,6 +176,11 @@ def prepare_xy(frame, features):
 # ============================================================
 
 def calculate_race_metrics(frame, predictions):
+    if len(frame) != len(predictions):
+        raise ValueError(
+            "Prediction count must match the number of frame rows."
+        )
+
     data = frame[
         RACE_KEYS + ["DriverCode", TARGET]
     ].copy()
@@ -204,13 +200,18 @@ def calculate_race_metrics(frame, predictions):
         if len(race) < 2:
             continue
 
-        actual = race[TARGET].to_numpy()
-        predicted = race["Prediction"].to_numpy()
+        actual = race[TARGET].to_numpy(dtype=float)
+        predicted = race["Prediction"].to_numpy(dtype=float)
 
-        actual_order = np.argsort(actual, kind="stable")
-        predicted_order = np.lexsort(
-            (race["DriverCode"].astype(str).to_numpy(), predicted)
+        actual_order = np.argsort(
+            actual,
+            kind="stable",
         )
+
+        predicted_order = np.lexsort((
+            race["DriverCode"].astype(str).to_numpy(),
+            predicted,
+        ))
 
         actual_top3 = set(
             race.iloc[actual_order[:3]]["DriverCode"]
@@ -220,8 +221,13 @@ def calculate_race_metrics(frame, predictions):
             race.iloc[predicted_order[:3]]["DriverCode"]
         )
 
-        actual_winner = race.iloc[actual_order[0]]["DriverCode"]
-        predicted_winner = race.iloc[predicted_order[0]]["DriverCode"]
+        actual_winner = race.iloc[
+            actual_order[0]
+        ]["DriverCode"]
+
+        predicted_winner = race.iloc[
+            predicted_order[0]
+        ]["DriverCode"]
 
         actual_ranks = race[TARGET].rank(
             method="average"
@@ -244,7 +250,7 @@ def calculate_race_metrics(frame, predictions):
             ),
             "Top3Hit": len(
                 actual_top3.intersection(predicted_top3)
-            ) / 3.0,
+            ) / min(3, len(race)),
             "Spearman": (
                 float(correlation)
                 if pd.notna(correlation)
@@ -266,7 +272,9 @@ def calculate_race_metrics(frame, predictions):
         })
 
     if not race_results:
-        raise ValueError("No valid race metrics could be calculated.")
+        raise ValueError(
+            "No valid race metrics could be calculated."
+        )
 
     results = pd.DataFrame(race_results)
 
@@ -285,9 +293,15 @@ def calculate_race_metrics(frame, predictions):
 # WALK-FORWARD VALIDATION
 # ============================================================
 
-def walk_forward_validate(frame, config_name, model_name, estimator):
+def walk_forward_validate(
+    frame,
+    config_name,
+    model_name,
+    estimator,
+):
     config = CONFIGS[config_name]
     features = config["features"]
+    baseline_column = config["baseline"]
 
     season_results = []
 
@@ -311,8 +325,15 @@ def walk_forward_validate(frame, config_name, model_name, estimator):
             )
             continue
 
-        X_train, y_train = prepare_xy(train, features)
-        X_test, y_test = prepare_xy(test, features)
+        X_train, y_train = prepare_xy(
+            train,
+            features,
+        )
+
+        X_test, y_test = prepare_xy(
+            test,
+            features,
+        )
 
         if X_train.empty or X_test.empty:
             warnings.warn(
@@ -320,37 +341,62 @@ def walk_forward_validate(frame, config_name, model_name, estimator):
             )
             continue
 
-        model = make_pipeline(
-            estimator.__class__(**estimator.get_params())
-        )
-
-        model.fit(X_train, y_train)
-
-        predictions = model.predict(X_test)
-
-        valid_test = test.loc[X_test.index].copy()
-
-        model_metrics = calculate_race_metrics(
-            valid_test,
-            predictions,
-        )
-
+        # Fair comparison: model and baseline use exactly
+        # the same test records.
         baseline_values = pd.to_numeric(
-            valid_test[config["baseline"]],
+            test.loc[X_test.index, baseline_column],
             errors="coerce",
         )
 
         baseline_valid = baseline_values.notna()
 
+        common_index = X_test.index[baseline_valid]
+
+        if len(common_index) == 0:
+            warnings.warn(
+                f"Skipping {test_season}: no common model/baseline records."
+            )
+            continue
+
+        model = make_pipeline(
+            clone_estimator(estimator)
+        )
+
+        model.fit(
+            X_train,
+            y_train,
+        )
+
+        common_X_test = X_test.loc[common_index]
+
+        predictions = model.predict(
+            common_X_test
+        )
+
+        common_test = test.loc[common_index].copy()
+
+        common_y_test = y_test.loc[common_index]
+
+        common_test[TARGET] = common_y_test
+
+        baseline_predictions = baseline_values.loc[
+            common_index
+        ].to_numpy(dtype=float)
+
+        model_metrics = calculate_race_metrics(
+            common_test,
+            predictions,
+        )
+
         baseline_metrics = calculate_race_metrics(
-            valid_test.loc[baseline_valid],
-            baseline_values.loc[baseline_valid].to_numpy(),
+            common_test,
+            baseline_predictions,
         )
 
         season_results.append({
             "season": int(test_season),
             "training_records": int(len(X_train)),
-            "testing_records": int(len(X_test)),
+            "testing_records": int(len(common_index)),
             "model": {
                 key: value
                 for key, value in model_metrics.items()
@@ -366,13 +412,22 @@ def walk_forward_validate(frame, config_name, model_name, estimator):
         print(
             f"  {test_season}: "
             f"Model MAE={model_metrics['mae']:.3f}, "
-            f"Baseline MAE={baseline_metrics['mae']:.3f}"
+            f"Baseline MAE={baseline_metrics['mae']:.3f}, "
+            f"Common records={len(common_index)}"
         )
 
     if not season_results:
         raise ValueError(
             f"No validation results for {config_name} / {model_name}."
         )
+
+    metrics = [
+        "mae",
+        "winner_accuracy",
+        "top3_hit_rate",
+        "spearman",
+        "rank_mae",
+    ]
 
     model_aggregate = {
         metric: float(
@@ -381,13 +436,7 @@ def walk_forward_validate(frame, config_name, model_name, estimator):
                 for result in season_results
             ])
         )
-        for metric in [
-            "mae",
-            "winner_accuracy",
-            "top3_hit_rate",
-            "spearman",
-            "rank_mae",
-        ]
+        for metric in metrics
     }
 
     baseline_aggregate = {
@@ -397,13 +446,7 @@ def walk_forward_validate(frame, config_name, model_name, estimator):
                 for result in season_results
             ])
         )
-        for metric in [
-            "mae",
-            "winner_accuracy",
-            "top3_hit_rate",
-            "spearman",
-            "rank_mae",
-        ]
+        for metric in metrics
     }
 
     return {
@@ -418,7 +461,12 @@ def walk_forward_validate(frame, config_name, model_name, estimator):
 # FINAL MODEL TRAINING
 # ============================================================
 
-def train_final_model(frame, config_name, model_name, estimator):
+def train_final_model(
+    frame,
+    config_name,
+    model_name,
+    estimator,
+):
     config = CONFIGS[config_name]
     features = config["features"]
 
@@ -426,13 +474,29 @@ def train_final_model(frame, config_name, model_name, estimator):
         frame["Season"] <= FINAL_TRAIN_THROUGH
     ].copy()
 
-    X, y = prepare_xy(training, features)
-
-    model = make_pipeline(
-        estimator.__class__(**estimator.get_params())
+    X, y = prepare_xy(
+        training,
+        features,
     )
 
-    model.fit(X, y)
+    if X.empty:
+        raise ValueError(
+            f"No training records for {config_name}."
+        )
+
+    model = make_pipeline(
+        clone_estimator(estimator)
+    )
+
+    model.fit(
+        X,
+        y,
+    )
+
+    OUTPUT_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     output_path = OUTPUT_DIR / config["model_file"]
 
@@ -457,13 +521,19 @@ def train_final_model(frame, config_name, model_name, estimator):
 # ============================================================
 
 def train_and_compare(refresh=False):
-    frame = load_v2_frame(refresh=refresh)
+    frame = load_v2_frame(
+        refresh=refresh
+    )
 
     report = {
         "project": "F1 Race Predictor V2",
-        "training_period": f"{START_YEAR}-{FINAL_TRAIN_THROUGH}",
+        "training_period": (
+            f"{START_YEAR}-{FINAL_TRAIN_THROUGH}"
+        ),
         "validation_seasons": TEST_SEASONS,
-        "validation_method": "Expanding-window walk-forward",
+        "validation_method": (
+            "Expanding-window walk-forward"
+        ),
         "target": TARGET,
         "results": {},
     }
@@ -487,7 +557,6 @@ def train_and_compare(refresh=False):
 
             comparisons.append(result)
 
-        # MAE is the primary selection metric.
         comparisons.sort(
             key=lambda item: item["model"]["mae"]
         )
@@ -498,14 +567,17 @@ def train_and_compare(refresh=False):
             "baseline": CONFIGS[config_name]["baseline"],
             "candidates": comparisons,
             "selected_model": comparisons[0]["model_name"],
-            "selection_metric": "Lowest mean walk-forward MAE",
+            "selection_metric": (
+                "Lowest mean walk-forward MAE"
+            ),
         }
 
         selected_name = comparisons[0]["model_name"]
         selected_estimator = candidates[selected_name]
 
         print(
-            f"\nSelected {config_name} model: {selected_name}"
+            f"\nSelected {config_name} model: "
+            f"{selected_name}"
         )
 
         train_final_model(
@@ -517,7 +589,11 @@ def train_and_compare(refresh=False):
 
     report_path = OUTPUT_DIR / "v2_model_comparison.json"
 
-    with open(report_path, "w", encoding="utf-8") as file:
+    with open(
+        report_path,
+        "w",
+        encoding="utf-8",
+    ) as file:
         json.dump(
             report,
             file,
@@ -537,4 +613,6 @@ if __name__ == "__main__":
 
     refresh = "--refresh" in sys.argv
 
-    train_and_compare(refresh=refresh)
+    train_and_compare(
+        refresh=refresh
+    )
