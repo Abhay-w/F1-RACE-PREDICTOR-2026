@@ -1,5 +1,3 @@
-?variant="standard" id="73184" title="Updated historical data audit script"}
-```python
 from pathlib import Path
 
 import pandas as pd
@@ -290,4 +288,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-```
