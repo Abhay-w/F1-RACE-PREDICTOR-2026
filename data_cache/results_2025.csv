@@ -11,9 +11,9 @@ Season,Round,RaceName,CircuitId,DriverCode,Driver,Team,Grid,FinishPosition,Statu
 2025,1,Australian Grand Prix,albert_park,HAM,Lewis Hamilton,Ferrari,8,10,Finished
 2025,1,Australian Grand Prix,albert_park,GAS,Pierre Gasly,Alpine F1 Team,9,11,Finished
 2025,1,Australian Grand Prix,albert_park,TSU,Yuki Tsunoda,RB F1 Team,5,12,Finished
-2025,1,Australian Grand Prix,albert_park,OCO,Esteban Ocon,Haas F1 Team,19,13,Finished
+2025,1,Australian Grand Prix,albert_park,OCO,Esteban Ocon,Haas F1 Team,18,13,Finished
 2025,1,Australian Grand Prix,albert_park,BEA,Oliver Bearman,Haas F1 Team,20,14,Finished
-2025,1,Australian Grand Prix,albert_park,LAW,Liam Lawson,Red Bull,18,15,Retired
+2025,1,Australian Grand Prix,albert_park,LAW,Liam Lawson,Red Bull,19,15,Retired
 2025,1,Australian Grand Prix,albert_park,BOR,Gabriel Bortoleto,Sauber,15,16,Retired
 2025,1,Australian Grand Prix,albert_park,ALO,Fernando Alonso,Aston Martin,12,17,Retired
 2025,1,Australian Grand Prix,albert_park,SAI,Carlos Sainz,Williams,10,18,Retired
@@ -195,7 +195,7 @@ Season,Round,RaceName,CircuitId,DriverCode,Driver,Team,Grid,FinishPosition,Statu
 2025,10,Canadian Grand Prix,villeneuve,GAS,Pierre Gasly,Alpine F1 Team,20,15,Lapped
 2025,10,Canadian Grand Prix,villeneuve,HAD,Isack Hadjar,RB F1 Team,12,16,Lapped
 2025,10,Canadian Grand Prix,villeneuve,STR,Lance Stroll,Aston Martin,17,17,Lapped
-2025,10,Canadian Grand Prix,villeneuve,NOR,Lando Norris,McLaren,7,18,Retired
+2025,10,Canadian Grand Prix,villeneuve,NOR,Lando Norris,McLaren,7,18,Finished
 2025,10,Canadian Grand Prix,villeneuve,LAW,Liam Lawson,RB F1 Team,19,19,Retired
 2025,10,Canadian Grand Prix,villeneuve,ALB,Alexander Albon,Williams,9,20,Retired
 2025,11,Austrian Grand Prix,red_bull_ring,NOR,Lando Norris,McLaren,1,1,Finished

@@ -375,10 +375,10 @@ Season,Round,RaceName,CircuitId,DriverCode,Driver,Team,Grid,FinishPosition,Statu
 2023,19,Mexico City Grand Prix,rodriguez,ZHO,Guanyu Zhou,Alfa Romeo,10,14,Finished
 2023,19,Mexico City Grand Prix,rodriguez,BOT,Valtteri Bottas,Alfa Romeo,9,15,Finished
 2023,19,Mexico City Grand Prix,rodriguez,SAR,Logan Sargeant,Williams,19,16,Retired
-2023,19,Mexico City Grand Prix,rodriguez,STR,Lance Stroll,Aston Martin,0,17,Collision damage
-2023,19,Mexico City Grand Prix,rodriguez,ALO,Fernando Alonso,Aston Martin,13,18,Withdrew
-2023,19,Mexico City Grand Prix,rodriguez,MAG,Kevin Magnussen,Haas F1 Team,16,19,Accident
-2023,19,Mexico City Grand Prix,rodriguez,PER,Sergio Pérez,Red Bull,5,20,Collision damage
+2023,19,Mexico City Grand Prix,rodriguez,STR,Lance Stroll,Aston Martin,20,17,Retired
+2023,19,Mexico City Grand Prix,rodriguez,ALO,Fernando Alonso,Aston Martin,13,18,Retired
+2023,19,Mexico City Grand Prix,rodriguez,MAG,Kevin Magnussen,Haas F1 Team,16,19,Retired
+2023,19,Mexico City Grand Prix,rodriguez,PER,Sergio Pérez,Red Bull,5,20,Retired
 2023,20,São Paulo Grand Prix,interlagos,VER,Max Verstappen,Red Bull,1,1,Finished
 2023,20,São Paulo Grand Prix,interlagos,NOR,Lando Norris,McLaren,6,2,Finished
 2023,20,São Paulo Grand Prix,interlagos,ALO,Fernando Alonso,Aston Martin,4,3,Finished

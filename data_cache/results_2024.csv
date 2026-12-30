@@ -55,7 +55,7 @@ Season,Round,RaceName,CircuitId,DriverCode,Driver,Team,Grid,FinishPosition,Statu
 2024,3,Australian Grand Prix,albert_park,BOT,Valtteri Bottas,Sauber,13,14,Lapped
 2024,3,Australian Grand Prix,albert_park,ZHO,Guanyu Zhou,Sauber,19,15,Lapped
 2024,3,Australian Grand Prix,albert_park,OCO,Esteban Ocon,Alpine F1 Team,15,16,Lapped
-2024,3,Australian Grand Prix,albert_park,RUS,George Russell,Mercedes,7,17,Retired
+2024,3,Australian Grand Prix,albert_park,RUS,George Russell,Mercedes,7,17,Finished
 2024,3,Australian Grand Prix,albert_park,HAM,Lewis Hamilton,Mercedes,11,18,Retired
 2024,3,Australian Grand Prix,albert_park,VER,Max Verstappen,Red Bull,1,19,Retired
 2024,4,Japanese Grand Prix,suzuka,VER,Max Verstappen,Red Bull,1,1,Finished
@@ -390,7 +390,7 @@ Season,Round,RaceName,CircuitId,DriverCode,Driver,Team,Grid,FinishPosition,Statu
 2024,20,Mexico City Grand Prix,rodriguez,GAS,Pierre Gasly,Alpine F1 Team,8,10,Lapped
 2024,20,Mexico City Grand Prix,rodriguez,STR,Lance Stroll,Aston Martin,14,11,Lapped
 2024,20,Mexico City Grand Prix,rodriguez,COL,Franco Colapinto,Williams,16,12,Lapped
-2024,20,Mexico City Grand Prix,rodriguez,OCO,Esteban Ocon,Alpine F1 Team,0,13,Lapped
+2024,20,Mexico City Grand Prix,rodriguez,OCO,Esteban Ocon,Alpine F1 Team,20,13,Lapped
 2024,20,Mexico City Grand Prix,rodriguez,BOT,Valtteri Bottas,Sauber,15,14,Lapped
 2024,20,Mexico City Grand Prix,rodriguez,ZHO,Guanyu Zhou,Sauber,19,15,Lapped
 2024,20,Mexico City Grand Prix,rodriguez,LAW,Liam Lawson,RB F1 Team,12,16,Lapped
