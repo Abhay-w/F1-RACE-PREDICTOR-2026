@@ -1,8 +1,19 @@
-
 name: Train and Evaluate F1 Models
 
 on:
   workflow_dispatch:
+
+  push:
+    branches:
+      - upgrade-v2
+    paths:
+      - "modeling.py"
+      - "form_features.py"
+      - "evaluation.py"
+      - "jolpica_data.py"
+      - "form_model.py"
+      - "position_model.py"
+      - ".github/workflows/train-models.yml"
 
 permissions:
   contents: read
@@ -20,7 +31,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
 
       - name: Install dependencies
         run: |
