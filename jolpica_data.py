@@ -7,7 +7,6 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
 CACHE_DIR = Path(__file__).resolve().parent / "data_cache"
 
@@ -35,7 +34,6 @@ KEYS = ["Season", "Round", "DriverCode"]
 
 _session = None
 
-
 # ==================================================
 # HTTP SESSION
 # ==================================================
@@ -44,7 +42,6 @@ def _get_session():
     global _session
 
     if _session is None:
-
         retry = Retry(
             total=6,
             connect=6,
@@ -56,23 +53,20 @@ def _get_session():
         )
 
         session = requests.Session()
-
         session.mount(
             "https://",
             HTTPAdapter(max_retries=retry),
         )
 
         session.headers["User-Agent"] = (
-            "f1-race-predictor/3.0"
+            "f1-race-predictor/3.1"
         )
 
         _session = session
 
     return _session
 
-
 def get_json(path, params=None):
-
     time.sleep(SLEEP_SECONDS)
 
     response = _get_session().get(
@@ -82,7 +76,6 @@ def get_json(path, params=None):
     )
 
     response.raise_for_status()
-
     payload = response.json()
 
     if "MRData" not in payload:
@@ -92,18 +85,15 @@ def get_json(path, params=None):
 
     return payload["MRData"]
 
-
 # ==================================================
 # PAGINATION
 # ==================================================
 
 def _paginate(path):
-
     races_by_round = {}
     offset = 0
 
     while True:
-
         data = get_json(
             path,
             {
@@ -112,8 +102,9 @@ def _paginate(path):
             },
         )
 
-        race_table = data.get("RaceTable", {})
-        page_races = race_table.get("Races", [])
+        page_races = data.get(
+            "RaceTable", {}
+        ).get("Races", [])
 
         actual_offset = int(
             data.get("offset", offset)
@@ -123,9 +114,7 @@ def _paginate(path):
             data.get("limit", PAGE_LIMIT)
         )
 
-        total = int(
-            data.get("total", 0)
-        )
+        total = int(data.get("total", 0))
 
         if actual_offset != offset:
             raise ValueError(
@@ -138,21 +127,22 @@ def _paginate(path):
             )
 
         if not page_races:
-
             if offset < total:
                 raise ValueError(
                     f"Empty API page at offset {offset}; "
                     f"expected total {total}."
                 )
-
             break
 
         for race in page_races:
-
             round_no = str(race.get("round"))
 
-            if round_no not in races_by_round:
+            if round_no == "None":
+                raise ValueError(
+                    "API returned a race without round number."
+                )
 
+            if round_no not in races_by_round:
                 races_by_round[round_no] = {
                     **race,
                     "Results": [],
@@ -165,10 +155,9 @@ def _paginate(path):
                 "Results",
                 "QualifyingResults",
             ):
-
-                records = race.get(key, [])
-
-                target[key].extend(records)
+                target[key].extend(
+                    race.get(key, [])
+                )
 
         next_offset = actual_offset + actual_limit
 
@@ -184,22 +173,17 @@ def _paginate(path):
 
     return list(races_by_round.values())
 
-
 # ==================================================
 # PARSING HELPERS
 # ==================================================
 
 def _int(value):
-
     try:
         return int(value)
-
     except (TypeError, ValueError):
         return None
 
-
 def _driver_fields(item):
-
     driver = item.get("Driver", {})
     constructor = item.get("Constructor", {})
 
@@ -217,7 +201,6 @@ def _driver_fields(item):
 
     return code, name, team
 
-
 # ==================================================
 # DATA VALIDATION
 # ==================================================
@@ -227,7 +210,6 @@ def _validate_race_data(
     required_columns,
     dataset_name,
 ):
-
     missing = [
         column
         for column in required_columns
@@ -236,7 +218,8 @@ def _validate_race_data(
 
     if missing:
         raise ValueError(
-            f"{dataset_name} missing columns: {missing}"
+            f"{dataset_name} missing required columns: "
+            f"{missing}"
         )
 
     if df.empty:
@@ -262,11 +245,7 @@ def _validate_race_data(
     )
 
     data = data.dropna(
-        subset=[
-            "Season",
-            "Round",
-            "DriverCode",
-        ]
+        subset=["Season", "Round", "DriverCode"]
     )
 
     data = data[
@@ -281,7 +260,6 @@ def _validate_race_data(
     )
 
     if duplicates.any():
-
         examples = data.loc[
             duplicates,
             KEYS,
@@ -294,55 +272,30 @@ def _validate_race_data(
 
     return data.reset_index(drop=True)
 
-
 # ==================================================
 # RACE RESULTS
 # ==================================================
 
 def _parse_results(season, races):
-
     rows = []
 
     for race in races:
-
         for item in race.get("Results", []):
-
             code, name, team = _driver_fields(item)
 
             rows.append({
-
                 "Season": season,
-
-                "Round": _int(
-                    race.get("round")
-                ),
-
-                "RaceName": race.get(
-                    "raceName", ""
-                ),
-
+                "Round": _int(race.get("round")),
+                "RaceName": race.get("raceName", ""),
                 "CircuitId": race.get(
                     "Circuit", {}
                 ).get("circuitId", ""),
-
                 "DriverCode": code,
-
                 "Driver": name,
-
                 "Team": team,
-
-                "Grid": _int(
-                    item.get("grid")
-                ),
-
-                "FinishPosition": _int(
-                    item.get("position")
-                ),
-
-                "Status": item.get(
-                    "status", ""
-                ),
-
+                "Grid": _int(item.get("grid")),
+                "FinishPosition": _int(item.get("position")),
+                "Status": item.get("status", ""),
             })
 
     return pd.DataFrame(
@@ -350,54 +303,33 @@ def _parse_results(season, races):
         columns=RESULT_COLS,
     )
 
-
 # ==================================================
 # QUALIFYING RESULTS
 # ==================================================
 
 def _parse_quali(season, races):
-
     rows = []
 
     for race in races:
-
-        for item in race.get(
-            "QualifyingResults", []
-        ):
-
+        for item in race.get("QualifyingResults", []):
             code, name, team = _driver_fields(item)
 
-            position = _int(
-                item.get("position")
+            position = _int(item.get("position"))
+
+            availability = (
+                "API_REPORTED"
+                if position is not None
+                else "POSITION_UNAVAILABLE"
             )
 
-            # This describes API availability only.
-            # It does not claim official classification
-            # or disqualification status.
-
-            if position is not None:
-                availability = "API_REPORTED"
-            else:
-                availability = "POSITION_UNAVAILABLE"
-
             rows.append({
-
                 "Season": season,
-
-                "Round": _int(
-                    race.get("round")
-                ),
-
+                "Round": _int(race.get("round")),
                 "DriverCode": code,
-
                 "Driver": name,
-
                 "Team": team,
-
                 "QualifyingPosition": position,
-
                 "QualifyingStatus": availability,
-
             })
 
     return pd.DataFrame(
@@ -405,13 +337,11 @@ def _parse_quali(season, races):
         columns=QUALI_COLS,
     )
 
-
 # ==================================================
 # CACHE MANAGEMENT
 # ==================================================
 
 def _is_fresh(path, season):
-
     if not path.exists():
         return False
 
@@ -422,10 +352,7 @@ def _is_fresh(path, season):
 
     age = time.time() - path.stat().st_mtime
 
-    return (
-        0 <= age < CURRENT_SEASON_TTL
-    )
-
+    return 0 <= age < CURRENT_SEASON_TTL
 
 def _cached(
     name,
@@ -434,13 +361,10 @@ def _cached(
     columns,
     refresh=False,
 ):
-
     path = CACHE_DIR / f"{name}_{season}.csv"
 
     if not refresh and _is_fresh(path, season):
-
         try:
-
             cached = pd.read_csv(path)
 
             missing = [
@@ -451,14 +375,11 @@ def _cached(
 
             if missing:
                 raise ValueError(
-                    f"Cache missing columns: {missing}"
+                    f"{name} missing required columns: "
+                    f"{missing}"
                 )
 
-            if name in (
-                "results",
-                "qualifying",
-            ):
-
+            if name in ("results", "qualifying"):
                 cached = _validate_race_data(
                     cached,
                     columns,
@@ -466,8 +387,7 @@ def _cached(
                 )
 
             print(
-                f"[jolpica_data] Using cache: "
-                f"{path.name}"
+                f"[jolpica_data] Using cache: {path.name}"
             )
 
             return cached
@@ -478,7 +398,6 @@ def _cached(
             pd.errors.ParserError,
             pd.errors.EmptyDataError,
         ) as exc:
-
             print(
                 f"[jolpica_data] Invalid cache: "
                 f"{exc}. Refreshing."
@@ -497,14 +416,10 @@ def _cached(
 
     if missing:
         raise ValueError(
-            f"Downloaded {name} missing columns: {missing}"
+            f"{name} missing required columns: {missing}"
         )
 
-    if name in (
-        "results",
-        "qualifying",
-    ):
-
+    if name in ("results", "qualifying"):
         df = _validate_race_data(
             df,
             columns,
@@ -519,43 +434,33 @@ def _cached(
     temporary_path = path.with_suffix(".tmp")
 
     try:
-
         df.to_csv(
             temporary_path,
             index=False,
         )
-
         temporary_path.replace(path)
 
     finally:
-
         if temporary_path.exists():
             temporary_path.unlink()
 
     print(
-        f"[jolpica_data] Saved cache: "
-        f"{path.name}"
+        f"[jolpica_data] Saved cache: {path.name}"
     )
 
     return df
-
 
 # ==================================================
 # SEASON DATA
 # ==================================================
 
 def season_results(season, refresh=False):
-
     def fetch():
-
         races = _paginate(
             f"{season}/results.json"
         )
 
-        return _parse_results(
-            season,
-            races,
-        )
+        return _parse_results(season, races)
 
     return _cached(
         "results",
@@ -565,19 +470,13 @@ def season_results(season, refresh=False):
         refresh,
     )
 
-
 def season_qualifying(season, refresh=False):
-
     def fetch():
-
         races = _paginate(
             f"{season}/qualifying.json"
         )
 
-        return _parse_quali(
-            season,
-            races,
-        )
+        return _parse_quali(season, races)
 
     return _cached(
         "qualifying",
@@ -587,15 +486,12 @@ def season_qualifying(season, refresh=False):
         refresh,
     )
 
-
 # ==================================================
 # RACE SCHEDULE
 # ==================================================
 
 def fetch_schedule(year, refresh=False):
-
     def fetch():
-
         data = get_json(
             f"{year}.json",
             {"limit": 100},
@@ -607,41 +503,19 @@ def fetch_schedule(year, refresh=False):
             "RaceTable", {}
         ).get("Races", []):
 
-            circuit = race.get(
-                "Circuit", {}
-            )
-
-            place = circuit.get(
-                "Location", {}
-            )
+            circuit = race.get("Circuit", {})
+            place = circuit.get("Location", {})
 
             rows.append({
-
-                "Round": _int(
-                    race.get("round")
-                ),
-
-                "Race": race.get(
-                    "raceName", ""
-                ),
-
-                "Date": race.get(
-                    "date", ""
-                ),
-
-                "CircuitId": circuit.get(
-                    "circuitId", ""
-                ),
-
-                "Circuit": circuit.get(
-                    "circuitName", ""
-                ),
-
+                "Round": _int(race.get("round")),
+                "Race": race.get("raceName", ""),
+                "Date": race.get("date", ""),
+                "CircuitId": circuit.get("circuitId", ""),
+                "Circuit": circuit.get("circuitName", ""),
                 "Location": (
                     f"{place.get('locality', '')}, "
                     f"{place.get('country', '')}"
                 ).strip(", "),
-
             })
 
         return pd.DataFrame(
@@ -661,28 +535,23 @@ def fetch_schedule(year, refresh=False):
         "Round"
     ).reset_index(drop=True)
 
-
 # ==================================================
 # SINGLE RACE RETRIEVAL
 # ==================================================
 
 def fetch_qualifying(year, round_no):
-
     data = season_qualifying(year)
 
     return data[
         data["Round"] == round_no
     ].reset_index(drop=True)
 
-
 def fetch_results(year, round_no):
-
     data = season_results(year)
 
     return data[
         data["Round"] == round_no
     ].reset_index(drop=True)
-
 
 # ==================================================
 # TRAINING DATA
@@ -694,7 +563,6 @@ def fetch_race_training_data(
     refresh=False,
     require_qualifying=True,
 ):
-
     if start_year > end_year:
         raise ValueError(
             "start_year cannot be greater than end_year."
@@ -702,26 +570,15 @@ def fetch_race_training_data(
 
     frames = []
 
-    for year in range(
-        start_year,
-        end_year + 1,
-    ):
-
-        results = season_results(
-            year,
-            refresh,
-        )
+    for year in range(start_year, end_year + 1):
+        results = season_results(year, refresh)
 
         if results.empty:
             continue
 
-        quali = season_qualifying(
-            year,
-            refresh,
-        )
+        quali = season_qualifying(year, refresh)
 
         if quali.empty:
-
             print(
                 f"[jolpica_data] No qualifying data "
                 f"for {year}."
@@ -731,13 +588,10 @@ def fetch_race_training_data(
                 continue
 
             merged = results.copy()
-
             merged["QualifyingPosition"] = float("nan")
-
             merged["QualifyingStatus"] = "NO_RECORD"
 
         else:
-
             merged = results.merge(
                 quali[
                     [
@@ -748,13 +602,9 @@ def fetch_race_training_data(
                         "QualifyingStatus",
                     ]
                 ],
-
                 on=KEYS,
-
                 how="left",
-
                 validate="one_to_one",
-
             )
 
             merged["QualifyingStatus"] = (
@@ -770,12 +620,11 @@ def fetch_race_training_data(
 
         print(
             f"[jolpica_data] {year}: "
-            f"{matched} records with qualifying positions; "
-            f"{missing} without numeric positions."
+            f"{matched} records with numeric qualifying "
+            f"positions; {missing} without."
         )
 
         if require_qualifying:
-
             merged = merged.dropna(
                 subset=["QualifyingPosition"]
             )
@@ -783,7 +632,6 @@ def fetch_race_training_data(
         frames.append(merged)
 
     if not frames:
-
         raise ValueError(
             "No historical training data retrieved."
         )
@@ -797,13 +645,7 @@ def fetch_race_training_data(
         subset=["FinishPosition"]
     )
 
-    data = data.sort_values(
-        [
-            "Season",
-            "Round",
-            "FinishPosition",
-        ],
+    return data.sort_values(
+        ["Season", "Round", "FinishPosition"],
         kind="stable",
     ).reset_index(drop=True)
-
-    return data
