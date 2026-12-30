@@ -6,12 +6,8 @@ on:
       - feature/ml-model-v2
     paths:
       - "form_features_v2.py"
-      - "test_form_features_v2.py"
+      - ".github/workflows/test_form_features_v2.py"
       - ".github/workflows/test-model-v2.yml"
-
-  pull_request:
-    branches:
-      - feature/ml-model-v2
 
   workflow_dispatch:
 
@@ -39,4 +35,4 @@ jobs:
 
       - name: Run V2 feature tests
         run: |
-          pytest -v test_form_features_v2.py
+          pytest -v .github/workflows/test_form_features_v2.py
