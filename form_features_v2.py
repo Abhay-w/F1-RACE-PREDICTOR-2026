@@ -1,9 +1,10 @@
 import numpy as np
 import pandas as pd
 
+
 # ============================================================
 # F1 RACE PREDICTOR — V2 FEATURE ENGINEERING
-# All historical features use previous races only.
+# Historical features use previous races only.
 # ============================================================
 
 DRIVER_WINDOW = 5
@@ -42,6 +43,7 @@ REQUIRED_COLUMNS = [
     "Status",
 ]
 
+
 def is_dnf(status):
     """Classify a race status using the existing V1 convention."""
     if pd.isna(status):
@@ -57,6 +59,7 @@ def is_dnf(status):
         )
     )
 
+
 def _rolling_previous(series, window, default):
     """Rolling mean using previous observations only."""
     values = (
@@ -66,13 +69,19 @@ def _rolling_previous(series, window, default):
     )
     return values.fillna(default)
 
+
 def _expanding_previous(series, default):
     """Expanding mean using previous observations only."""
     values = series.shift(1).expanding(min_periods=1).mean()
     return values.fillna(default)
 
+
 def _validate_history(df):
-    missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
+    missing = [
+        column
+        for column in REQUIRED_COLUMNS
+        if column not in df.columns
+    ]
 
     if missing:
         raise ValueError(
@@ -80,13 +89,13 @@ def _validate_history(df):
             + ", ".join(missing)
         )
 
+
 def add_form_features_v2(df):
     """
     Add V2 historical features to race-level driver records.
 
-    Every historical feature is shifted before calculation.
-    Current-race qualifying and finishing results are not used
-    to calculate that same race's historical form.
+    Historical features are shifted before calculation so that
+    current-race results cannot enter their own features.
     """
     _validate_history(df)
 
@@ -105,77 +114,89 @@ def add_form_features_v2(df):
     ]
 
     for column in numeric_columns:
-        df[column] = pd.to_numeric(df[column], errors="coerce")
+        df[column] = pd.to_numeric(
+            df[column],
+            errors="coerce"
+        )
 
     df["Dnf"] = df["Status"].map(is_dnf)
 
-    # --------------------------------------------------------
     # 1. Driver finishing form
-    # --------------------------------------------------------
     driver_groups = df.groupby("DriverCode", sort=False)
 
-    df["DriverFormFinish"] = driver_groups["FinishPosition"].transform(
-        lambda s: _rolling_previous(s, DRIVER_WINDOW, DEFAULT_FINISH)
+    df["DriverFormFinish"] = driver_groups[
+        "FinishPosition"
+    ].transform(
+        lambda s: _rolling_previous(
+            s,
+            DRIVER_WINDOW,
+            DEFAULT_FINISH
+        )
     )
 
-    # --------------------------------------------------------
     # 2. Driver qualifying form from previous races
-    # --------------------------------------------------------
-    df["DriverFormQuali"] = driver_groups["QualifyingPosition"].transform(
-        lambda s: _rolling_previous(s, DRIVER_WINDOW, DEFAULT_QUALI)
+    df["DriverFormQuali"] = driver_groups[
+        "QualifyingPosition"
+    ].transform(
+        lambda s: _rolling_previous(
+            s,
+            DRIVER_WINDOW,
+            DEFAULT_QUALI
+        )
     )
 
-    # --------------------------------------------------------
     # 3. Driver DNF rate from previous races
-    # --------------------------------------------------------
     df["DriverDnfRate"] = driver_groups["Dnf"].transform(
-        lambda s: _rolling_previous(s, DNF_WINDOW, DEFAULT_DNF)
+        lambda s: _rolling_previous(
+            s,
+            DNF_WINDOW,
+            DEFAULT_DNF
+        )
     )
 
-    # --------------------------------------------------------
     # 4. Driver finishing trend
     # Negative = improving recent finishing positions.
     # Positive = worsening recent finishing positions.
-    # --------------------------------------------------------
     short_form = driver_groups["FinishPosition"].transform(
         lambda s: s.shift(1).rolling(
-            TREND_SHORT_WINDOW, min_periods=1
+            TREND_SHORT_WINDOW,
+            min_periods=1
         ).mean()
     )
 
     long_form = driver_groups["FinishPosition"].transform(
         lambda s: s.shift(1).rolling(
-            TREND_LONG_WINDOW, min_periods=1
+            TREND_LONG_WINDOW,
+            min_periods=1
         ).mean()
     )
 
-    df["DriverFinishTrend"] = short_form - long_form
-    df["DriverFinishTrend"] = df["DriverFinishTrend"].fillna(0.0)
+    df["DriverFinishTrend"] = (
+        short_form - long_form
+    ).fillna(0.0)
 
-    # --------------------------------------------------------
-    # 5. Driver historical performance at this circuit
-    # --------------------------------------------------------
-    df["CircuitFormFinish"] = (
-        df.groupby(
-            ["DriverCode", "CircuitId"],
-            sort=False
-        )["FinishPosition"].transform(
-            lambda s: _expanding_previous(s, DEFAULT_FINISH)
+    # 5. Driver historical performance at the same circuit
+    df["CircuitFormFinish"] = df.groupby(
+        ["DriverCode", "CircuitId"],
+        sort=False
+    )["FinishPosition"].transform(
+        lambda s: _expanding_previous(
+            s,
+            DEFAULT_FINISH
         )
     )
 
-    df["DriverCircuitQuali"] = (
-        df.groupby(
-            ["DriverCode", "CircuitId"],
-            sort=False
-        )["QualifyingPosition"].transform(
-            lambda s: _expanding_previous(s, DEFAULT_QUALI)
+    df["DriverCircuitQuali"] = df.groupby(
+        ["DriverCode", "CircuitId"],
+        sort=False
+    )["QualifyingPosition"].transform(
+        lambda s: _expanding_previous(
+            s,
+            DEFAULT_QUALI
         )
     )
 
-    # --------------------------------------------------------
     # 6. Build one record per team per race
-    # --------------------------------------------------------
     team_races = (
         df.groupby(
             ["Season", "Round", "Team", "CircuitId"],
@@ -188,53 +209,65 @@ def add_form_features_v2(df):
             TeamRaceDnfRate=("Dnf", "mean"),
         )
         .reset_index()
-        .sort_values(["Season", "Round"], kind="stable")
+        .sort_values(
+            ["Season", "Round"],
+            kind="stable"
+        )
         .reset_index(drop=True)
     )
 
-    # --------------------------------------------------------
     # 7. Team finishing form
-    # --------------------------------------------------------
     team_races["TeamFormFinish"] = (
-        team_races.groupby("Team", sort=False)["TeamRaceFinish"]
-        .transform(
+        team_races.groupby(
+            "Team",
+            sort=False
+        )["TeamRaceFinish"].transform(
             lambda s: _rolling_previous(
-                s, TEAM_WINDOW, DEFAULT_FINISH
+                s,
+                TEAM_WINDOW,
+                DEFAULT_FINISH
             )
         )
     )
 
-    # --------------------------------------------------------
     # 8. Team qualifying form
-    # --------------------------------------------------------
     team_races["TeamFormQuali"] = (
-        team_races.groupby("Team", sort=False)["TeamRaceQuali"]
-        .transform(
+        team_races.groupby(
+            "Team",
+            sort=False
+        )["TeamRaceQuali"].transform(
             lambda s: _rolling_previous(
-                s, TEAM_WINDOW, DEFAULT_QUALI
+                s,
+                TEAM_WINDOW,
+                DEFAULT_QUALI
             )
         )
     )
 
-    # --------------------------------------------------------
     # 9. Team DNF rate
-    # --------------------------------------------------------
     team_races["TeamDnfRate"] = (
-        team_races.groupby("Team", sort=False)["TeamRaceDnfRate"]
-        .transform(
-            lambda s: _rolling_previous(s, DNF_WINDOW, DEFAULT_DNF)
+        team_races.groupby(
+            "Team",
+            sort=False
+        )["TeamRaceDnfRate"].transform(
+            lambda s: _rolling_previous(
+                s,
+                DNF_WINDOW,
+                DEFAULT_DNF
+            )
         )
     )
 
-    # --------------------------------------------------------
     # 10. Team historical form at the same circuit
-    # --------------------------------------------------------
     team_races["CircuitTeamForm"] = (
         team_races.groupby(
             ["Team", "CircuitId"],
             sort=False
         )["TeamRaceFinish"].transform(
-            lambda s: _expanding_previous(s, DEFAULT_FINISH)
+            lambda s: _expanding_previous(
+                s,
+                DEFAULT_FINISH
+            )
         )
     )
 
@@ -255,9 +288,7 @@ def add_form_features_v2(df):
         validate="many_to_one",
     )
 
-    # --------------------------------------------------------
-    # 11. Final missing-value handling
-    # --------------------------------------------------------
+    # 11. Missing-value handling
     defaults = {
         "DriverFormFinish": DEFAULT_FINISH,
         "TeamFormFinish": DEFAULT_FINISH,
@@ -276,6 +307,7 @@ def add_form_features_v2(df):
 
     return df
 
+
 def _features_for_round_v2(
     history,
     roster,
@@ -283,9 +315,7 @@ def _features_for_round_v2(
     round_no,
     circuit_id
 ):
-    """
-    Generate features for a future race using only earlier races.
-    """
+    """Generate features for a future race using earlier races only."""
     _validate_history(history)
 
     before = history[
@@ -297,20 +327,27 @@ def _features_for_round_v2(
     ].copy()
 
     if before.empty:
-        raise ValueError("No earlier races available to calculate V2 form.")
+        raise ValueError(
+            "No earlier races available to calculate V2 form."
+        )
 
     new = roster.copy()
 
-    required_roster_columns = ["DriverCode", "Team"]
+    required_roster_columns = [
+        "DriverCode",
+        "Team",
+    ]
 
     missing = [
-        column for column in required_roster_columns
+        column
+        for column in required_roster_columns
         if column not in new.columns
     ]
 
     if missing:
         raise ValueError(
-            "Roster is missing required columns: " + ", ".join(missing)
+            "Roster is missing required columns: "
+            + ", ".join(missing)
         )
 
     if "Driver" not in new.columns:
@@ -340,6 +377,7 @@ def _features_for_round_v2(
 
     return combined.loc[mask].reset_index(drop=True)
 
+
 def next_race_features_v2(
     history,
     season,
@@ -347,12 +385,7 @@ def next_race_features_v2(
     roster,
     circuit_id=None
 ):
-    """
-    Pre-qualifying prediction features.
-
-    The supplied roster should represent the drivers expected
-    to participate in the target race.
-    """
+    """Pre-qualifying prediction features using an explicit roster."""
     return _features_for_round_v2(
         history=history,
         roster=roster,
@@ -361,6 +394,7 @@ def next_race_features_v2(
         circuit_id=circuit_id,
     )
 
+
 def grid_race_features_v2(
     history,
     season,
@@ -368,19 +402,18 @@ def grid_race_features_v2(
     qualifying,
     circuit_id=None
 ):
-    """
-    Post-qualifying prediction features.
-
-    The qualifying input must contain:
-    DriverCode, Driver, Team, QualifyingPosition.
-    """
+    """Post-qualifying features returned in qualifying order."""
     required = [
         "DriverCode",
         "Team",
         "QualifyingPosition",
     ]
 
-    missing = [column for column in required if column not in qualifying.columns]
+    missing = [
+        column
+        for column in required
+        if column not in qualifying.columns
+    ]
 
     if missing:
         raise ValueError(
@@ -388,10 +421,24 @@ def grid_race_features_v2(
             + ", ".join(missing)
         )
 
-    return _features_for_round_v2(
+    result = _features_for_round_v2(
         history=history,
         roster=qualifying,
         season=season,
         round_no=round_no,
         circuit_id=circuit_id,
+    )
+
+    result["QualifyingPosition"] = pd.to_numeric(
+        result["QualifyingPosition"],
+        errors="coerce"
+    )
+
+    return (
+        result.sort_values(
+            "QualifyingPosition",
+            kind="stable",
+            na_position="last"
+        )
+        .reset_index(drop=True)
     )
