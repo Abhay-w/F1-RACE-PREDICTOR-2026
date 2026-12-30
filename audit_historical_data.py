@@ -1,3 +1,5 @@
+?variant="standard" id="73184" title="Updated historical data audit script"}
+```python
 from pathlib import Path
 
 import pandas as pd
@@ -49,6 +51,28 @@ def load_csv(path, required_columns):
     return df
 
 
+def normalize_keys(df):
+    df = df.copy()
+
+    df["Season"] = pd.to_numeric(
+        df["Season"], errors="coerce"
+    )
+
+    df["Round"] = pd.to_numeric(
+        df["Round"], errors="coerce"
+    )
+
+    df["DriverCode"] = (
+        df["DriverCode"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+        .str.upper()
+    )
+
+    return df
+
+
 def audit_dataset(df, dataset_name, position_column, season):
     issues = []
 
@@ -95,7 +119,10 @@ def audit_dataset(df, dataset_name, position_column, season):
     if dataset_name == "qualifying":
         duplicate_positions = df.dropna(
             subset=["Round", position_column]
-        ).duplicated(["Round", position_column], keep=False)
+        ).duplicated(
+            ["Round", position_column],
+            keep=False,
+        )
 
         if duplicate_positions.any():
             affected = df.loc[
@@ -109,14 +136,13 @@ def audit_dataset(df, dataset_name, position_column, season):
             )
 
     if dataset_name == "results":
-        if "Status" in df.columns:
-            status_counts = (
-                df["Status"]
-                .fillna("Missing")
-                .value_counts()
-                .to_dict()
-            )
-            print(f"  Status distribution: {status_counts}")
+        status_counts = (
+            df["Status"]
+            .fillna("Missing")
+            .value_counts()
+            .to_dict()
+        )
+        print(f"  Status distribution: {status_counts}")
 
     rounds = sorted(
         df["Round"].dropna().astype(int).unique().tolist()
@@ -170,8 +196,12 @@ def audit_season(season):
         )
 
     if results is not None and qualifying is not None:
-        results_keys = results[KEYS].drop_duplicates()
-        quali_keys = qualifying[KEYS].drop_duplicates()
+
+        results_normalized = normalize_keys(results)
+        quali_normalized = normalize_keys(qualifying)
+
+        results_keys = results_normalized[KEYS].drop_duplicates()
+        quali_keys = quali_normalized[KEYS].drop_duplicates()
 
         merged = results_keys.merge(
             quali_keys,
@@ -180,21 +210,46 @@ def audit_season(season):
             indicator=True,
         )
 
-        missing_quali = merged[merged["_merge"] == "left_only"]
-        missing_results = merged[merged["_merge"] == "right_only"]
+        missing_quali = merged[
+            merged["_merge"] == "left_only"
+        ].drop(columns="_merge")
+
+        missing_results = merged[
+            merged["_merge"] == "right_only"
+        ].drop(columns="_merge")
+
+        matching_count = int(
+            (merged["_merge"] == "both").sum()
+        )
 
         print("\n  CROSS-DATASET CHECK")
-        print(f"  Matching driver/race records: {(merged['_merge'] == 'both').sum()}")
+        print(f"  Matching driver/race records: {matching_count}")
         print(f"  Results without qualifying: {len(missing_quali)}")
         print(f"  Qualifying without results: {len(missing_results)}")
 
         if not missing_quali.empty:
+            print("\n  EXACT RESULTS RECORDS MISSING QUALIFYING:")
+
+            print(
+                missing_quali
+                .sort_values(["Round", "DriverCode"])
+                .to_string(index=False)
+            )
+
             all_issues.append(
                 f"{len(missing_quali)} results records "
                 "without matching qualifying records"
             )
 
         if not missing_results.empty:
+            print("\n  EXACT QUALIFYING RECORDS MISSING RESULTS:")
+
+            print(
+                missing_results
+                .sort_values(["Round", "DriverCode"])
+                .to_string(index=False)
+            )
+
             all_issues.append(
                 f"{len(missing_results)} qualifying records "
                 "without matching results records"
@@ -202,8 +257,10 @@ def audit_season(season):
 
     if all_issues:
         print("\n  ISSUES FOUND:")
+
         for issue in all_issues:
             print(f"  - {issue}")
+
     else:
         print("\n  No structural issues detected.")
 
@@ -233,3 +290,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+```
