@@ -85,28 +85,79 @@ def get_json(path, params=None):
 # --------------------------------------------------
 
 def _paginate(path):
-    races = []
+    races_by_round = {}
     offset = 0
+    total = None
 
     while True:
         data = get_json(
             path,
-            {"limit": PAGE_LIMIT, "offset": offset},
+            {
+                "limit": PAGE_LIMIT,
+                "offset": offset,
+            },
         )
 
         race_table = data.get("RaceTable", {})
         page_races = race_table.get("Races", [])
 
-        races.extend(page_races)
-
+        actual_limit = int(data.get("limit", PAGE_LIMIT))
+        actual_offset = int(data.get("offset", offset))
         total = int(data.get("total", 0))
 
-        if not page_races or offset + len(page_races) >= total:
+        if actual_offset != offset:
+            raise ValueError(
+                f"Unexpected API offset: requested {offset}, "
+                f"received {actual_offset}."
+            )
+
+        if actual_limit <= 0:
+            raise ValueError(
+                "Jolpica returned an invalid pagination limit."
+            )
+
+        if not page_races:
+            if offset < total:
+                raise ValueError(
+                    f"Jolpica returned an empty page at offset "
+                    f"{offset}, but total is {total}."
+                )
             break
 
-        offset += len(page_races)
+        for race in page_races:
+            round_no = race.get("round")
 
-    return races
+            if round_no is None:
+                raise ValueError(
+                    "Jolpica returned a race without a round number."
+                )
+
+            if round_no not in races_by_round:
+                races_by_round[round_no] = {
+                    **race,
+                    "Results": [],
+                    "QualifyingResults": [],
+                }
+
+            for key in ("Results", "QualifyingResults"):
+                records = race.get(key, [])
+
+                races_by_round[round_no][key].extend(records)
+
+        next_offset = actual_offset + actual_limit
+
+        if next_offset >= total:
+            break
+
+        if next_offset <= offset:
+            raise ValueError(
+                "Pagination did not advance. Stopping to prevent "
+                "an infinite loop."
+            )
+
+        offset = next_offset
+
+    return list(races_by_round.values())
 
 
 # --------------------------------------------------
@@ -242,7 +293,7 @@ def _validate_race_data(df, required_columns, dataset_name):
         examples = data.loc[
             duplicates,
             ["Season", "Round", "DriverCode"],
-        ].head(5)
+        ].head(10)
 
         raise ValueError(
             f"{dataset_name} contains duplicate "
@@ -262,7 +313,6 @@ def _is_fresh(path, season):
 
     current_year = dt.date.today().year
 
-    # Historical seasons are treated as stable.
     if season < current_year:
         return True
 
@@ -274,7 +324,6 @@ def _is_fresh(path, season):
 def _cached(name, season, fetch, columns, refresh=False):
     path = CACHE_DIR / f"{name}_{season}.csv"
 
-    # Check existing cache.
     if not refresh and _is_fresh(path, season):
         try:
             cached_df = pd.read_csv(path)
@@ -314,7 +363,6 @@ def _cached(name, season, fetch, columns, refresh=False):
                 f"Reason: {exc}. Downloading again."
             )
 
-    # Download fresh data.
     df = fetch()
 
     if df.empty:
@@ -337,7 +385,6 @@ def _cached(name, season, fetch, columns, refresh=False):
             f"{season} downloaded {name}",
         )
 
-    # Save validated data safely.
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     temporary_path = path.with_suffix(".tmp")
