@@ -127,6 +127,18 @@ def test_race_metrics_reject_empty_data():
         mv2.calculate_race_metrics(frame, [])
 
 
+def test_race_metrics_reject_prediction_length_mismatch():
+    frame = pd.DataFrame({
+        "Season": [2025, 2025],
+        "Round": [1, 1],
+        "DriverCode": ["VER", "HAM"],
+        "FinishPosition": [1, 2],
+    })
+
+    with pytest.raises(ValueError, match="Prediction length"):
+        mv2.calculate_race_metrics(frame, [1.0])
+
+
 def test_walk_forward_validation_runs():
     frame = sample_frame()
 
@@ -143,6 +155,40 @@ def test_walk_forward_validation_runs():
     assert result["model"]["mae"] >= 0
     assert result["baseline"]["mae"] >= 0
     assert len(result["seasons"]) == len(mv2.TEST_SEASONS)
+
+
+def test_walk_forward_uses_same_records_for_model_and_baseline():
+    frame = sample_frame()
+
+    # Remove one baseline value from the 2021 test season.
+    # The model and baseline should both be evaluated on the same
+    # remaining records for that season.
+    mask = (
+        (frame["Season"] == 2021)
+        & (frame["Round"] == 1)
+        & (frame["DriverCode"] == "VER")
+    )
+
+    frame.loc[mask, "DriverFormFinish"] = np.nan
+
+    estimator = mv2.make_candidates()["Gradient Boosting"]
+
+    result = mv2.walk_forward_validate(
+        frame,
+        config_name="form",
+        model_name="Gradient Boosting",
+        estimator=estimator,
+    )
+
+    records_by_season = {
+        item["season"]: item["testing_records"]
+        for item in result["seasons"]
+    }
+
+    assert records_by_season[2021] == 11
+
+    for season in [2022, 2023, 2024, 2025]:
+        assert records_by_season[season] == 12
 
 
 def test_final_model_is_saved(tmp_path, monkeypatch):
