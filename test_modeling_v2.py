@@ -135,7 +135,7 @@ def test_race_metrics_reject_prediction_length_mismatch():
         "FinishPosition": [1, 2],
     })
 
-    with pytest.raises(ValueError, match="Prediction length"):
+    with pytest.raises(ValueError, match="Prediction count"):
         mv2.calculate_race_metrics(frame, [1.0])
 
 
@@ -160,9 +160,6 @@ def test_walk_forward_validation_runs():
 def test_walk_forward_uses_same_records_for_model_and_baseline():
     frame = sample_frame()
 
-    # Remove one baseline value from the 2021 test season.
-    # The model and baseline should both be evaluated on the same
-    # remaining records for that season.
     mask = (
         (frame["Season"] == 2021)
         & (frame["Round"] == 1)
